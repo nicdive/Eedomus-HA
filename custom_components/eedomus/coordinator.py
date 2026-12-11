@@ -77,28 +77,45 @@ class EedomusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
 
         Returns False if the peripheral is not in the user selection.
         """
-        pid = str(periph_id)
-        if pid not in self.selected_ids:
-            return False
+        return self.apply_state_updates(
+            [{"periph_id": periph_id, "value": value, **extras}]
+        ) > 0
 
-        current = dict(
-            (self.data or {}).get(pid)
-            or self.peripherals.get(pid)
-            or {"periph_id": pid}
-        )
-        # Normalize numerics so HA sees a stable state change (e.g. "5,0" → 5).
-        normalized = coerce_number(value)
-        current["last_value"] = normalized if normalized is not None else value
-        current["last_value_change"] = dt_util.now().strftime("%Y-%m-%d %H:%M:%S")
-        for key, extra_value in extras.items():
-            if extra_value is not None:
-                current[key] = extra_value
+    def apply_state_updates(self, updates: list[dict[str, Any]]) -> int:
+        """Apply many push updates in one coordinator write (eedomus bridge).
+
+        Each item: periph_id + value, optional last_value_text / battery / …
+        Returns how many selected peripherals were updated.
+        """
+        if not updates:
+            return 0
 
         merged = dict(self.data or self.peripherals)
-        merged[pid] = current
-        self.peripherals = merged
-        self.async_set_updated_data(merged)
-        return True
+        applied = 0
+        stamp = dt_util.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        for item in updates:
+            pid = str(item.get("periph_id") or item.get("id") or "").strip()
+            if not pid or pid not in self.selected_ids:
+                continue
+            if "value" not in item and "last_value" not in item and "val" not in item:
+                continue
+            value = item.get("value", item.get("last_value", item.get("val")))
+            current = dict(merged.get(pid) or {"periph_id": pid})
+            normalized = coerce_number(value)
+            current["last_value"] = normalized if normalized is not None else value
+            current["last_value_change"] = stamp
+            for key in ("last_value_text", "battery", "value_text"):
+                extra = item.get(key)
+                if extra is not None:
+                    current["last_value_text" if key == "value_text" else key] = extra
+            merged[pid] = current
+            applied += 1
+
+        if applied:
+            self.peripherals = merged
+            self.async_set_updated_data(merged)
+        return applied
 
     async def async_set_value(
         self,

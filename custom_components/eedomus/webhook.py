@@ -52,8 +52,9 @@ def interpret_push_payload(payload: dict[str, Any]) -> dict[str, Any]:
     """Normalize a raw webhook payload into a structured push intent.
 
     Returned keys:
-      kind: "refresh" | "reload" | "state" | "empty"
+      kind: "refresh" | "reload" | "state" | "states" | "empty"
       periph_id, value, extras (for state)
+      updates (for states batch)
     """
     action = str(payload.get("action") or "").strip().lower()
     periph_id = _first_str(
@@ -66,6 +67,13 @@ def interpret_push_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
     if action == "reload":
         return {"kind": "reload"}
+
+    # Batch from eedomus ha_push_bridge.php (or any POSTer).
+    batch = payload.get("states")
+    if action in {"states", "batch", "push"} or isinstance(batch, (list, dict)):
+        updates = _normalize_batch(batch if batch is not None else payload.get("updates"))
+        if updates:
+            return {"kind": "states", "updates": updates}
 
     value = _first_present(
         payload,
@@ -93,6 +101,35 @@ def interpret_push_payload(payload: dict[str, Any]) -> dict[str, Any]:
         return {"kind": "empty"}
 
     return {"kind": "unknown", "payload": payload}
+
+
+def _normalize_batch(raw: Any) -> list[dict[str, Any]]:
+    """Accept list[{periph_id,value}] or {periph_id: value} maps."""
+    updates: list[dict[str, Any]] = []
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            pid = item.get("periph_id") or item.get("id") or item.get("periphId")
+            if pid is None:
+                continue
+            value = item.get("value", item.get("last_value", item.get("val")))
+            if value is None:
+                continue
+            row = {"periph_id": str(pid), "value": value}
+            for key in ("last_value_text", "value_text", "battery"):
+                if item.get(key) is not None:
+                    row[key] = item[key]
+            updates.append(row)
+    elif isinstance(raw, dict):
+        for pid, value in raw.items():
+            if isinstance(value, dict):
+                nested = dict(value)
+                nested["periph_id"] = pid
+                updates.extend(_normalize_batch([nested]))
+            else:
+                updates.append({"periph_id": str(pid), "value": value})
+    return updates
 
 
 def _make_handler(entry_id: str):
@@ -124,6 +161,10 @@ def _make_handler(entry_id: str):
         if kind == "reload":
             await hass.config_entries.async_reload(entry_id)
             return Response(text="OK")
+
+        if kind == "states":
+            count = coordinator.apply_state_updates(intent.get("updates") or [])
+            return Response(text=f"OK {count}")
 
         if kind == "state":
             applied = coordinator.apply_state_update(

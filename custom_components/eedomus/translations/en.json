@@ -3,12 +3,12 @@
     "step": {
       "user": {
         "title": "Connect to eedomus",
-        "description": "Version 1.1.12 — Host = box IP or api.eedomus.com. Credentials = api_user/api_secret.\nPoll: {scan_hint}\nDetail: {last_error}",
+        "description": "Version 1.1.13 — Host = box IP or api.eedomus.com. Credentials = api_user/api_secret.\nPoll: {scan_hint}\nDetail: {last_error}",
         "data": {
           "api_host": "API host",
           "api_user": "API user",
           "api_secret": "API secret",
-          "scan_interval": "Backup poll (60 s recommended without webhook; 0 = webhook only)"
+          "scan_interval": "Backup poll (0 with script bridge; else 60 s)"
         }
       },
       "organize": {
@@ -40,12 +40,12 @@
     "step": {
       "init": {
         "title": "eedomus options",
-        "description": "API host: {base_url}\nChange sort then Validate to refresh the list; Validate again to save.\nWebhook: {webhook_url}\nError: {last_error}",
+        "description": "API host: {base_url}\nReactive bridge (ha_push_bridge.php) → POST to the webhook below, no per-device rules.\nWebhook: {webhook_url}\nError: {last_error}",
         "data": {
           "api_host": "API host (local IP or api.eedomus.com)",
           "sort_by": "Sort list",
           "selected_devices": "Peripherals",
-          "scan_interval": "Backup poll (60 s recommended without webhook; 0 = webhook only)"
+          "scan_interval": "Backup poll (0 with script bridge; else 60 s)"
         }
       }
     },
