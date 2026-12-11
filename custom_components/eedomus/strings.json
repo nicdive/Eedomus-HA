@@ -3,12 +3,12 @@
     "step": {
       "user": {
         "title": "Connexion eedomus",
-        "description": "Version 1.1.12 — Hôte = IP box ou api.eedomus.com. Identifiants = api_user/api_secret.\nPolling : {scan_hint}\nDétail : {last_error}",
+        "description": "Version 1.1.13 — Hôte = IP box ou api.eedomus.com. Identifiants = api_user/api_secret.\nPolling : {scan_hint}\nDétail : {last_error}",
         "data": {
           "api_host": "Hôte API",
           "api_user": "Identifiant API",
           "api_secret": "Mot de passe API",
-          "scan_interval": "Polling de secours (60 s recommandé sans webhook ; 0 = webhook seul)"
+          "scan_interval": "Polling de secours (0 si pont script ; sinon 60 s)"
         }
       },
       "organize": {
@@ -40,12 +40,12 @@
     "step": {
       "init": {
         "title": "Options eedomus",
-        "description": "Hôte API : {base_url}\nChanger le classement puis Valider rafraîchit la liste ; Valider une 2ᵉ fois enregistre.\nWebhook : {webhook_url}\nErreur : {last_error}",
+        "description": "Hôte API : {base_url}\nPont réactif (script ha_push_bridge.php) → POST sur le webhook ci-dessous, sans règle par appareil.\nWebhook : {webhook_url}\nErreur : {last_error}",
         "data": {
           "api_host": "Hôte API (IP locale ou api.eedomus.com)",
           "sort_by": "Classer la liste",
           "selected_devices": "Périphériques",
-          "scan_interval": "Polling de secours (60 s recommandé sans webhook ; 0 = webhook seul)"
+          "scan_interval": "Polling de secours (0 si pont script ; sinon 60 s)"
         }
       }
     },

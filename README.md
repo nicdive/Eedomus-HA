@@ -12,8 +12,8 @@ Intégration custom qui remonte **uniquement les capteurs et actionneurs que vou
   - `sensor` (température, humidité, lux, puissance, énergie…)
   - `binary_sensor` (mouvement, fumée, inondation, ouverture…)
   - `switch` / `light` / `cover`
-- **Push webhook** pour une réactivité instantanée (mouvement, contact, RFX…)
-- Polling de secours configurable (`0` = webhook seul, sinon 5 s → 15 min)
+- **Pont push léger** : un script eedomus unique → webhook HA (sans règle par appareil)
+- Polling de secours configurable (`0` = push seul, sinon 5 s → 15 min)
 - Commandes actionneurs avec **mise à jour optimiste** (l’UI HA réagit tout de suite)
 
 ## Installation
@@ -41,80 +41,69 @@ Intégration custom qui remonte **uniquement les capteurs et actionneurs que vou
 2. **Identifiant / mot de passe API**  
    Dans eedomus : *Configuration → Mon compte → API utilisateur*
 3. Choisissez les périphériques à importer dans la liste
-4. **Polling de secours** : `60` s par défaut (adapté aux règles de puissance / fin de cycle). Mettez `0` seulement si chaque capteur critique a une règle push eedomus → webhook HA. L’intégration lit la valeur live via `periph.caract` à chaque poll.
+4. **Polling de secours** : `60` s par défaut. Avec le **pont script** ci-dessous, vous pouvez passer à `0`.
 
-Pour modifier la sélection / voir l’URL webhook plus tard : ouvrir l’intégration → **Configurer**.
+Pour modifier la sélection / voir l’URL webhook : ouvrir l’intégration → **Configurer**.
 
-### Exemple : fin de cycle sèche-linge
+## Réactivité sans règle par appareil (recommandé)
 
-1. Polling **30–60 s** (ou webhook sur le consomètre)
-2. Automation HA — déclencheur *État numérique* :
-   - Entité = consommation sèche-linge
-   - Sous **20 W** pendant **5 minutes**
-3. Sans webhook et avec un poll trop long (ex. 300 s / 0), la baisse de puissance arrive trop tard ou pas du tout → la règle ne part pas.
+eedomus ne pousse pas les états tout seul. Le plus simple : **un script + un actionneur HTTP** qui surveillent tous vos périphériques HA et n’envoient que les changements.
 
-## Réactivité instantanée (webhook)
+### 1. URL webhook
 
-L’API eedomus ne pousse pas les changements toute seule. Configurez un **Actionneur HTTP** sur la box qui appelle Home Assistant dès qu’un périphérique change.
-
-### 1. Récupérer l’URL
-
-Dans HA : *Réglages → Appareils et services → eedomus → Configurer*.  
-L’URL du webhook y est affichée, du type :
+HA → eedomus → **Configurer** → copier l’URL :
 
 ```text
 http://IP_HOME_ASSISTANT:8123/api/webhook/xxxxxxxx
 ```
 
-### 2. Créer l’actionneur HTTP eedomus
+### 2. Script sur la box
 
-1. eedomus → **Automatismes → Actionneurs HTTP** (ou périphérique *Actionneur HTTP*)
-2. URL, par exemple :
+1. Ouvrir `http://IP_EEDOMUS/script/`
+2. Téléverser [`eedomus_scripts/ha_push_bridge.php`](eedomus_scripts/ha_push_bridge.php)
+3. Tester :
    ```text
-   http://IP_HOME_ASSISTANT:8123/api/webhook/VOTRE_ID?periph_id=[PERIPH_ID]&value=[LAST_VALUE]
+   http://IP_EEDOMUS/script/?exec=ha_push_bridge.php&ha=http://IP_HA:8123/api/webhook/VOTRE_ID&ids=111,222,333
    ```
-   Les jetons exacts dépendent de votre firmware / règle ; variantes acceptées :
-   - `periph_id` / `periphId` / `id`
-   - `value` / `last_value` / `val`
-3. Méthode : **GET** (ou POST JSON)
+   `ids` = codes API des périphériques sélectionnés dans HA (virgules). Mémorisés ensuite.
 
-### 3. Déclencher sur changement
+### 3. Actionneur HTTP (horloge)
 
-Sur chaque périphérique critique (PIR, ouverture, RFX, **consomètre**…) créez une règle eedomus du type :
-
-> *Quand la valeur change → appeler l’actionneur HTTP*
-
-Vous pouvez aussi pousser une valeur déjà connue :
+Créer un **Actionneur HTTP** dont la *requête de mise à jour* (capteur HTTP intégré) appelle le script toutes les **5–10 s** :
 
 ```text
-.../api/webhook/VOTRE_ID?periph_id=123456&value=100
+http://localhost/script/?exec=ha_push_bridge.php&ha=http://IP_HA:8123/api/webhook/VOTRE_ID&ids=111,222,333
 ```
 
-Ou forcer un refresh API :
+XPath exemple : `//changed` — le script renvoie du XML (`changed` / `watched`).
 
-```json
-{"action": "refresh"}
+Dans HA, poll de secours à `0` ou `60`. Latence typique ≈ période du script.
+
+### Variante ultra-simple (sans script)
+
+Un actionneur HTTP qui GET périodiquement :
+
+```text
+http://IP_HA:8123/api/webhook/VOTRE_ID?action=refresh
 ```
 
-```json
-{"action": "refresh", "periph_id": "123456"}
-```
+HA relit alors toute la sélection via l’API locale. Un peu plus lourd, zéro PHP.
+
+### Commandes depuis HA
+
+Interrupteurs / lumières / volets : ordre envoyé à eedomus + état HA **immédiat** (optimiste).
 
 Le webhook n’accepte que le **réseau local** (`local_only`).
 
-### 4. Commandes depuis HA
-
-Interrupteurs / lumières / volets : HA envoie l’ordre à eedomus (passerelle radio) et met à jour l’état **immédiatement**, puis vérifie via `periph.caract`.
-
 ## Identifiants API
 
-Ne partagez jamais votre `api_secret`. Préférez l’API locale sur le réseau domestique. Ne publiez pas non plus l’ID du webhook.
+Ne partagez jamais votre `api_secret`. Préférez l’API locale. Ne publiez pas l’ID du webhook.
 
 ## Limites
 
 - Pas encore de climate / fil pilote / scènes dédiés (les usages non mappés tombent en `sensor`)
 - RGBW avancé non géré (lampe dimmable 0–100 %)
-- Le push nécessite une règle / actionneur HTTP côté eedomus (une fois par périphérique, ou via une macro générique)
+- La réactivité eedomus→HA repose sur le pont script (ou un poll court)
 
 Si vous avez besoin d’un usage_id précis non reconnu, ouvrez une issue avec un extrait anonymisé de `periph.list`.
 

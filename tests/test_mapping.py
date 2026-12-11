@@ -356,6 +356,25 @@ class WebhookPayloadTests(unittest.TestCase):
         intent = interpret_push_payload({})
         self.assertEqual(intent["kind"], "empty")
 
+    def test_batch_states_list(self):
+        intent = interpret_push_payload(
+            {
+                "action": "states",
+                "states": [
+                    {"periph_id": "1", "value": "100"},
+                    {"periph_id": "2", "value": "0", "last_value_text": "Off"},
+                ],
+            }
+        )
+        self.assertEqual(intent["kind"], "states")
+        self.assertEqual(len(intent["updates"]), 2)
+        self.assertEqual(intent["updates"][0]["periph_id"], "1")
+
+    def test_batch_states_map(self):
+        intent = interpret_push_payload({"states": {"10": "50", "11": "0"}})
+        self.assertEqual(intent["kind"], "states")
+        self.assertEqual(len(intent["updates"]), 2)
+
     def test_webhook_url(self):
         url = webhook_url_for_entry(MagicMock(), "abc123")
         self.assertEqual(url, "http://192.168.1.10:8123/api/webhook/abc123")
@@ -477,6 +496,26 @@ class CoordinatorPushTests(unittest.TestCase):
         ok = coord.apply_state_update("55", "0")
         self.assertTrue(ok)
         self.assertEqual(coord.data["55"]["last_value"], 0)
+
+    def test_apply_state_updates_batch(self):
+        hass = MagicMock()
+        client = MagicMock()
+        coord = EedomusCoordinator(hass, client, ["1", "2", "9"], scan_interval=0)
+        coord.data = {
+            "1": {"periph_id": "1", "last_value": 0},
+            "2": {"periph_id": "2", "last_value": 0},
+        }
+        coord.peripherals = dict(coord.data)
+        count = coord.apply_state_updates(
+            [
+                {"periph_id": "1", "value": "100"},
+                {"periph_id": "2", "value": "0"},
+                {"periph_id": "99", "value": "1"},  # not selected
+            ]
+        )
+        self.assertEqual(count, 2)
+        self.assertEqual(coord.data["1"]["last_value"], 100)
+        self.assertEqual(coord.data["2"]["last_value"], 0)
 
 
 if __name__ == "__main__":
