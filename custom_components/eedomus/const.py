@@ -22,10 +22,10 @@ CONF_SCAN_INTERVAL = "scan_interval"
 CONF_WEBHOOK_ID = "webhook_id"
 
 DEFAULT_API_HOST = "api.eedomus.com"
-# Backup poll when no eedomus→HA webhook rule. 60s is a good default for
-# power automations (ex. fin de cycle); use webhook + 0 for instant push.
-DEFAULT_SCAN_INTERVAL = 60
-MIN_SCAN_INTERVAL = 0  # 0 = webhook-only (no polling)
+# Fast local poll = best reactivity without per-device eedomus rules.
+# eedomus HTTP sensors only poll in minutes, so HA→box local API wins.
+DEFAULT_SCAN_INTERVAL = 5
+MIN_SCAN_INTERVAL = 0  # 0 = push-only (webhook / bridge)
 MAX_SCAN_INTERVAL = 900
 
 ATTR_PERIPH_ID = "periph_id"

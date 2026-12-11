@@ -41,59 +41,38 @@ Intégration custom qui remonte **uniquement les capteurs et actionneurs que vou
 2. **Identifiant / mot de passe API**  
    Dans eedomus : *Configuration → Mon compte → API utilisateur*
 3. Choisissez les périphériques à importer dans la liste
-4. **Polling de secours** : `60` s par défaut. Avec le **pont script** ci-dessous, vous pouvez passer à `0`.
+4. **Polling** : `5` s par défaut (API **locale** recommandée). C’est le meilleur rapport réactivité / simplicité sans règles eedomus.
 
 Pour modifier la sélection / voir l’URL webhook : ouvrir l’intégration → **Configurer**.
 
-## Réactivité sans règle par appareil (recommandé)
+## Réactivité (eedomus → HA)
 
-eedomus ne pousse pas les états tout seul. Le plus simple : **un script + un actionneur HTTP** qui surveillent tous vos périphériques HA et n’envoient que les changements.
+eedomus **n’a pas** de flux d’événements global. Sans règle par appareil, on ne peut pas faire du vrai temps réel : on poll.
 
-### 1. URL webhook
+| Méthode | Latence typique | Réglage |
+| --- | --- | --- |
+| **Poll HA local 2–5 s** (recommandé) | 2–5 s | Hôte = IP box, polling = `2` à `5` |
+| Pont script + HTTP eedomus | ≥ **1 min** | Le polling HTTP eedomus est en **minutes** |
+| Règle « valeur change » → webhook | quasi instantané | 1 règle / périphique (plus lourd) |
+| Commande **depuis HA** | immédiat | déjà géré (optimiste) |
 
-HA → eedomus → **Configurer** → copier l’URL :
+### Réglage recommandé (passerelle Z-Wave)
+
+1. Hôte API = **IP locale** de la box (pas le cloud)
+2. Polling = **2** ou **5** secondes
+3. Pas besoin de script ni de règles pour un rendu quasi temps réel
+
+### Pont script (optionnel)
+
+Fichier [`eedomus_scripts/ha_push_bridge.php`](eedomus_scripts/ha_push_bridge.php) : utile si vous voulez pousser des deltas vers le webhook, mais l’horloge HTTP eedomus ne descend en pratique qu’à la **minute**. Pour la réactivité, le poll HA local reste meilleur.
+
+Webhook (Configurer dans HA) :
 
 ```text
 http://IP_HOME_ASSISTANT:8123/api/webhook/xxxxxxxx
 ```
 
-### 2. Script sur la box
-
-1. Ouvrir `http://IP_EEDOMUS/script/`
-2. Téléverser [`eedomus_scripts/ha_push_bridge.php`](eedomus_scripts/ha_push_bridge.php)
-3. Tester :
-   ```text
-   http://IP_EEDOMUS/script/?exec=ha_push_bridge.php&ha=http://IP_HA:8123/api/webhook/VOTRE_ID&ids=111,222,333
-   ```
-   `ids` = codes API des périphériques sélectionnés dans HA (virgules). Mémorisés ensuite.
-
-### 3. Actionneur HTTP (horloge)
-
-Créer un **Actionneur HTTP** dont la *requête de mise à jour* (capteur HTTP intégré) appelle le script toutes les **5–10 s** :
-
-```text
-http://localhost/script/?exec=ha_push_bridge.php&ha=http://IP_HA:8123/api/webhook/VOTRE_ID&ids=111,222,333
-```
-
-XPath exemple : `//changed` — le script renvoie du XML (`changed` / `watched`).
-
-Dans HA, poll de secours à `0` ou `60`. Latence typique ≈ période du script.
-
-### Variante ultra-simple (sans script)
-
-Un actionneur HTTP qui GET périodiquement :
-
-```text
-http://IP_HA:8123/api/webhook/VOTRE_ID?action=refresh
-```
-
-HA relit alors toute la sélection via l’API locale. Un peu plus lourd, zéro PHP.
-
-### Commandes depuis HA
-
-Interrupteurs / lumières / volets : ordre envoyé à eedomus + état HA **immédiat** (optimiste).
-
-Le webhook n’accepte que le **réseau local** (`local_only`).
+Réservé au **réseau local** (`local_only`).
 
 ## Identifiants API
 

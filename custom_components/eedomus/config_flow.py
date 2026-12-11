@@ -177,7 +177,7 @@ class EedomusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         selector.NumberSelectorConfig(
                             min=MIN_SCAN_INTERVAL,
                             max=MAX_SCAN_INTERVAL,
-                            step=5,
+                            step=1,
                             unit_of_measurement="s",
                             mode=selector.NumberSelectorMode.BOX,
                         )
@@ -186,7 +186,7 @@ class EedomusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
             description_placeholders={
-                "scan_hint": "60 s par défaut (automations puissance). 0 = webhook seul (PIR/RFX + règle eedomus)",
+                "scan_hint": "2–5 s en API locale = quasi temps réel sans règles eedomus. 0 = push seul.",
                 "last_error": last_error or "—",
             },
         )
@@ -396,7 +396,7 @@ class EedomusOptionsFlowHandler(config_entries.OptionsFlow):
                         selector.NumberSelectorConfig(
                             min=MIN_SCAN_INTERVAL,
                             max=MAX_SCAN_INTERVAL,
-                            step=5,
+                            step=1,
                             unit_of_measurement="s",
                             mode=selector.NumberSelectorMode.BOX,
                         )
